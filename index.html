@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>個人公開資料快速查詢</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;margin:0;background:#fff8f0;color:#2b2118}
+  main{max-width:760px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:26px;margin:8px 0 4px}
+  .sub{color:#5a4a3a;line-height:1.6;margin:0 0 16px}
+  form{display:flex;flex-wrap:wrap;gap:8px;background:#fff;border:1px solid #e8d9c8;border-radius:12px;padding:16px}
+  input{padding:10px 12px;border:1px solid #cbb79f;border-radius:8px;font-size:16px}
+  input[name=name]{flex:2 1 160px} input.small{flex:1 1 100px}
+  button{padding:10px 20px;border:0;border-radius:8px;background:#2b2118;color:#fff8f0;font-size:16px;cursor:pointer}
+  button:disabled{opacity:.5}
+  .warn{background:#fff3d6;border:1px solid #e6c87a;border-radius:8px;padding:10px 14px;line-height:1.6;margin:14px 0}
+  h2{font-size:18px;margin:26px 0 10px}
+  .links{display:flex;flex-wrap:wrap;gap:8px}
+  .links a{display:inline-block;padding:9px 14px;background:#fff;border:1.5px solid #2b2118;border-radius:999px;color:#2b2118;text-decoration:none;font-size:14px}
+  .card{background:#fff;border:1px solid #e8d9c8;border-radius:12px;padding:16px;margin:10px 0}
+  .card h3{margin:0 0 6px;font-size:17px}
+  .meta{color:#5a4a3a;line-height:1.7;font-size:14px}
+  .tag{display:inline-block;background:#ffe8d1;border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+  .tag.geo{background:#d9f0d9}
+  details{margin-top:8px} summary{cursor:pointer;color:#5a4a3a;font-size:14px}
+  .dirs{font-size:14px;line-height:1.8;color:#3d2f22}
+  .card .links{margin-top:10px}
+  .card .links a{padding:6px 12px;font-size:13px}
+  footer{color:#8a7660;font-size:13px;line-height:1.7;margin-top:36px}
+  .empty{color:#5a4a3a;line-height:1.7}
+</style>
+</head>
+<body>
+<main>
+  <h1>個人公開資料快速查詢 🐾</h1>
+  <p class="sub">輸入姓名，一鍵彙整台灣政府公開資料線索，並產生官方查核入口。</p>
+  <form id="f">
+    <input name="name" placeholder="姓名（必填）" required maxlength="20">
+    <input name="age_min" class="small" type="number" min="0" max="120" placeholder="年齡下限">
+    <input name="age_max" class="small" type="number" min="0" max="120" placeholder="年齡上限">
+    <input name="city_hint" class="small" placeholder="關聯縣市，如 臺北市">
+    <button id="go" type="submit">查詢</button>
+  </form>
+  <div class="warn">⚠️ 可能為同名同姓，請搭配年齡、地區與設立時間交叉確認。本工具僅涵蓋「擔任公司負責人」之登記；純董監事、出資股東不在自動查詢範圍。</div>
+
+  <section id="quick" hidden>
+    <h2>一鍵外部查核</h2>
+    <div class="links" id="quickLinks"></div>
+    <p class="meta">裁判書留意內文「民國 XX 年生」與法院轄區；政治獻金請切換「捐贈者／支出對象」查詢。</p>
+  </section>
+
+  <section id="results"></section>
+
+  <footer>
+    資料來源：經濟部商業發展署商工行政資料開放平臺「公司負責人資料查詢」「公司登記基本資料」「公司登記董監事資料集」，
+    依<a href="https://data.gov.tw/license" target="_blank" rel="noopener">政府資料開放授權條款（Open Government Data License）</a>釋出。
+    本頁不儲存查詢紀錄。
+  </footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>n==null?'—':'NT$ '+Number(n).toLocaleString('zh-TW');
+const g=q=>'https://www.google.com/search?q='+encodeURIComponent(q);
+
+function quickLinks(name){
+  const links=[
+    ['裁判書（Google）', g(`site:judgment.judicial.gov.tw "${name}"`)],
+    ['司法院裁判書查詢', 'https://judgment.judicial.gov.tw/FJUD/default.aspx'],
+    ['政治獻金查閱平臺', 'https://ardata.cy.gov.tw/'],
+    ['博碩士論文（Google）', g(`site:ndltd.ncl.edu.tw "${name}"`)],
+    ['律師查詢', 'https://lawyerbc.moj.gov.tw/'],
+    ['醫事人員查詢', 'https://ma.mohw.gov.tw/masearch/'],
+    ['商工公示查詢', 'https://findbiz.nat.gov.tw/'],
+  ];
+  $('#quickLinks').innerHTML=links.map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join('');
+  $('#quick').hidden=false;
+}
+
+function card(c){
+  const tags=c.tags.map(t=>`<span class="tag${t==='地緣相符'?' geo':''}">${esc(t)}</span>`).join('');
+  const dirs=c.directors.length?`<details><summary>董監事 ${c.directors.length} 人</summary><div class="dirs">`+
+    c.directors.map(d=>`${esc(d.position)}：${esc(d.name)}${d.juristic?`（代表 ${esc(d.juristic)}）`:''}${d.shares!=null?`，持股 ${Number(d.shares).toLocaleString('zh-TW')} 股`:''}`).join('<br>')+
+    `</div></details>`:'';
+  const links=[
+    ['商工公示', 'https://findbiz.nat.gov.tw/'],
+    ['政府電子採購網', g(`site:web.pcc.gov.tw "${c.name}"`)],
+    ['政治獻金反查', g(`site:ardata.cy.gov.tw "${c.name}"`)],
+  ].map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join('');
+  return `<article class="card"><h3>${esc(c.name)} ${tags}</h3>
+    <div class="meta">統一編號 ${esc(c.ban)}｜狀態 ${esc(c.status||'—')}｜負責人 ${esc(c.responsible||'—')}<br>
+    資本額 ${money(c.capital)}｜實收 ${money(c.paid_in_capital)}｜設立 ${c.setup_year?c.setup_year+' 年':'—'}<br>
+    登記地址 ${esc(c.location||'—')}</div>${dirs}<div class="links">${links}</div></article>`;
+}
+
+$('#f').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const fd=new FormData(e.target);
+  const name=fd.get('name').trim(), city=fd.get('city_hint').trim(), ageMax=fd.get('age_max');
+  quickLinks(name);
+  const box=$('#results'), btn=$('#go');
+  btn.disabled=true; box.innerHTML='<p class="empty">查詢中…</p>';
+  try{
+    const qs=new URLSearchParams({name,city_hint:city,age_max:ageMax||''});
+    const r=await fetch('/api/search?'+qs);
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error||'查詢失敗');
+    if(!d.companies.length){
+      box.innerHTML=`<h2>商業登記結果</h2><p class="empty">查無「${esc(name)}」擔任負責人的公司登記。可能為同名資料未登記、僅擔任董監事，或使用不同姓名寫法；請用上方一鍵查核交叉確認。</p>`;
+    }else{
+      box.innerHTML=`<h2>商業登記結果（共 ${d.total_found} 家${d.truncated?`，顯示前 ${d.shown} 家`:''}）</h2>`+d.companies.map(card).join('');
+    }
+  }catch(err){
+    box.innerHTML=`<h2>商業登記結果</h2><p class="empty">${esc(err.message)}，請稍後再試；上方一鍵查核仍可使用。</p>`;
+  }finally{ btn.disabled=false; }
+});
+</script>
+</body>
+</html>
