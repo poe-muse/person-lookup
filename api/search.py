@@ -88,6 +88,38 @@ def enrich(company, city_hint, age_max, current_year):
     }
 
 
+def books(name):
+    """Open Library author search (free, no key). Taiwan Chinese-book coverage
+    is limited; empty result does not prove no publications."""
+    qs = urllib.parse.urlencode({
+        "author": name,
+        "fields": "key,title,author_name,first_publish_year,isbn,publisher",
+        "limit": 20,
+    })
+    req = urllib.request.Request(
+        f"https://openlibrary.org/search.json?{qs}",
+        headers={"User-Agent": "person-lookup/1.0 (poe-muse-820@muse.ai)"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return None  # unknown, distinct from "none found"
+    out = []
+    for d in data.get("docs", []):
+        authors = d.get("author_name") or []
+        if name not in authors:
+            continue
+        out.append({
+            "title": d.get("title", ""),
+            "authors": authors,
+            "first_publish_year": d.get("first_publish_year"),
+            "isbn": (d.get("isbn") or [None])[0],
+            "publisher": (d.get("publisher") or [None])[0],
+            "url": "https://openlibrary.org" + d.get("key", ""),
+        })
+    return out
+
+
 def search(name, city_hint, age_max):
     key = (name, city_hint, age_max)
     hit = _cache.get(key)
@@ -107,7 +139,8 @@ def search(name, city_hint, age_max):
         "shown": len(companies),
         "truncated": total > len(companies),
         "companies": companies,
-        "source": "經濟部商業發展署商工行政資料開放平臺",
+        "books": books(name),
+        "source": "經濟部商業發展署商工行政資料開放平臺；書籍：Open Library",
     }
     _cache[key] = (time.time(), payload)
     return payload
