@@ -46,12 +46,14 @@
   <div class="warn">⚠️ 可能為同名同姓，請搭配年齡、地區與設立時間交叉確認。本工具僅涵蓋「擔任公司負責人」之登記；純董監事、出資股東不在自動查詢範圍。</div>
 
   <section id="quick" hidden>
-    <h2>一鍵外部查核</h2>
+    <h2>一鍵外部查核（點下去帶姓名直達）</h2>
     <div class="links" id="quickLinks"></div>
-    <p class="meta">裁判書留意內文「民國 XX 年生」與法院轄區；政治獻金請切換「捐贈者／支出對象」查詢。</p>
+    <p class="meta">裁判書留意內文「民國 XX 年生」與法院轄區。政治獻金、律師、醫事、國圖 ISBN 官方站不支援帶參數，點開後需貼上姓名（下方有複製鈕），律師／醫事另需驗證碼；論文站偶爾先跳驗證碼。</p>
+    <div class="links"><a href="#" id="copyName">📋 複製姓名</a></div>
   </section>
 
   <section id="results"></section>
+  <section id="books"></section>
 
   <footer>
     資料來源：經濟部商業發展署商工行政資料開放平臺「公司負責人資料查詢」「公司登記基本資料」「公司登記董監事資料集」，
@@ -66,17 +68,34 @@ const money=n=>n==null?'—':'NT$ '+Number(n).toLocaleString('zh-TW');
 const g=q=>'https://www.google.com/search?q='+encodeURIComponent(q);
 
 function quickLinks(name){
+  const e=encodeURIComponent(name);
   const links=[
+    ['裁判書（司法院直達）', `https://judgment.judicial.gov.tw/FJUD/qryresult.aspx?jud_kw=${e}`],
     ['裁判書（Google）', g(`site:judgment.judicial.gov.tw "${name}"`)],
-    ['司法院裁判書查詢', 'https://judgment.judicial.gov.tw/FJUD/default.aspx'],
-    ['政治獻金查閱平臺', 'https://ardata.cy.gov.tw/'],
-    ['博碩士論文（Google）', g(`site:ndltd.ncl.edu.tw "${name}"`)],
-    ['律師查詢', 'https://lawyerbc.moj.gov.tw/'],
-    ['醫事人員查詢', 'https://ma.mohw.gov.tw/masearch/'],
-    ['商工公示查詢', 'https://findbiz.nat.gov.tw/'],
+    ['博碩士論文（國圖直達）', `https://ndltd.ncl.edu.tw/cgi-bin/gs32/gsweb.cgi/login?o=dnclcdr&dcf=au&searchmode=basic&qs0=${e}`],
+    ['專利（Google Patents 發明人）', `https://patents.google.com/?inventor=${e}&country=TW`],
+    ['專利（Google Patents 申請人）', `https://patents.google.com/?assignee=${e}&country=TW`],
+    ['書籍（博客來作者）', `https://search.books.com.tw/search/query/key/${e}/adv_author/1/`],
+    ['書籍（誠品）', `https://www.eslite.com/search?query=${e}`],
+    ['書籍（國圖 ISBN，需貼姓名）', 'https://isbn.ncl.edu.tw/NEW_ISBNNet/main_DisplayResults.php?&Pact=DisplayAll4Simple&Page=1'],
+    ['商工公示（預填姓名）', `https://findbiz.nat.gov.tw/fts/query/QueryBar/queryInit.do?lineQry=${e}`],
+    ['政治獻金（需貼姓名）', 'https://ardata.cy.gov.tw/data/search/advanced'],
+    ['律師查詢（需貼姓名）', 'https://lawyerbc.moj.gov.tw/'],
+    ['醫事人員（需貼姓名）', 'https://ma.mohw.gov.tw/masearch/'],
   ];
   $('#quickLinks').innerHTML=links.map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join('');
   $('#quick').hidden=false;
+  $('#copyName').onclick=ev=>{ev.preventDefault();navigator.clipboard.writeText(name);ev.target.textContent='✅ 已複製「'+name+'」';};
+}
+
+function pccLink(c){
+  const fmt=d=>`${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+  const end=new Date(), start=new Date(); start.setFullYear(start.getFullYear()-3);
+  const p=new URLSearchParams({firstSearch:'false',isQuery:'true',isLogIn:'N',
+    tenderStatus:'TENDER_STATUS_1',tenderWay:'TENDER_WAY_ALL_DECLARATION',
+    tenderRange:'TENDER_RANGE_ALL',awardAnnounceStartDate:fmt(start),
+    awardAnnounceEndDate:fmt(end),gottenVendorName:c.name,gottenVendorId:c.ban,pageSize:'50'});
+  return 'https://web.pcc.gov.tw/prkms/tender/common/agent/readTenderAgent?'+p;
 }
 
 function card(c){
@@ -85,9 +104,10 @@ function card(c){
     c.directors.map(d=>`${esc(d.position)}：${esc(d.name)}${d.juristic?`（代表 ${esc(d.juristic)}）`:''}${d.shares!=null?`，持股 ${Number(d.shares).toLocaleString('zh-TW')} 股`:''}`).join('<br>')+
     `</div></details>`:'';
   const links=[
-    ['商工公示', 'https://findbiz.nat.gov.tw/'],
-    ['政府電子採購網', g(`site:web.pcc.gov.tw "${c.name}"`)],
-    ['政治獻金反查', g(`site:ardata.cy.gov.tw "${c.name}"`)],
+    ['商工公示（預填統編）', `https://findbiz.nat.gov.tw/fts/query/QueryBar/queryInit.do?lineQry=${encodeURIComponent(c.ban)}`],
+    ['政府採購決標（近3年直達）', pccLink(c)],
+    ['專利（公司申請人）', `https://patents.google.com/?assignee=${encodeURIComponent(c.name)}&country=TW`],
+    ['政治獻金（需貼公司名）', 'https://ardata.cy.gov.tw/data/search/advanced'],
   ].map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join('');
   return `<article class="card"><h3>${esc(c.name)} ${tags}</h3>
     <div class="meta">統一編號 ${esc(c.ban)}｜狀態 ${esc(c.status||'—')}｜負責人 ${esc(c.responsible||'—')}<br>
@@ -111,6 +131,16 @@ $('#f').addEventListener('submit',async e=>{
       box.innerHTML=`<h2>商業登記結果</h2><p class="empty">查無「${esc(name)}」擔任負責人的公司登記。可能為同名資料未登記、僅擔任董監事，或使用不同姓名寫法；請用上方一鍵查核交叉確認。</p>`;
     }else{
       box.innerHTML=`<h2>商業登記結果（共 ${d.total_found} 家${d.truncated?`，顯示前 ${d.shown} 家`:''}）</h2>`+d.companies.map(card).join('');
+    }
+    const bb=$('#books');
+    if(d.books===null||d.books===undefined){
+      bb.innerHTML=`<h2>出版書籍</h2><p class="empty">書籍資料庫暫時無法連線，請用上方博客來／誠品連結查核。</p>`;
+    }else if(!d.books.length){
+      bb.innerHTML=`<h2>出版書籍</h2><p class="empty">Open Library 查無「${esc(name)}」著作（台灣中文書覆蓋有限，查無不代表沒出書）；請再用上方博客來作者、誠品、國圖 ISBN 連結確認。</p>`;
+    }else{
+      bb.innerHTML=`<h2>出版書籍（Open Library，共 ${d.books.length} 筆）</h2>`+d.books.map(b=>
+        `<article class="card"><h3><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a></h3>
+         <div class="meta">${esc((b.authors||[]).join('、'))}${b.first_publish_year?'｜'+b.first_publish_year+' 年':''}${b.publisher?'｜'+esc(b.publisher):''}${b.isbn?'｜ISBN '+esc(b.isbn):''}</div></article>`).join('');
     }
   }catch(err){
     box.innerHTML=`<h2>商業登記結果</h2><p class="empty">${esc(err.message)}，請稍後再試；上方一鍵查核仍可使用。</p>`;
